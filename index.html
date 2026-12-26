@@ -240,7 +240,7 @@ function groupAlert(obs,opts){
 (function(){
   const $=id=>document.getElementById(id);
   const PAGE=25;
-  const st={obs:[],name:'',when:0,csort:'loc',tab:'county',hide:false,nums:true,view:null,shown:PAGE,open:new Set(),sel:null,selLoc:null,dots:true,incOld:false,plan:{county:null,start:null,picked:null,ret:true,got:null,gotWhen:null}};
+  const st={obs:[],name:'',when:0,csort:'loc',tab:'county',hide:false,nums:true,view:null,shown:PAGE,open:new Set(),sel:null,selLoc:null,dots:true,incOld:false,showDup:false,plan:{county:null,start:null,picked:null,ret:true,got:null,gotWhen:null}};
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const ls={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}}};
 
@@ -614,6 +614,7 @@ function groupAlert(obs,opts){
       picker+
       '<label class="hint pl">Start from <select id="pstart">'+stops.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>'<option value="'+esc(s.id)+'"'+(s.id===P.start?' selected':'')+'>'+esc(s.name)+' ('+s.codes.size+')</option>').join('')+'</select></label>'+
       '<label class="hint pl"><input type="checkbox" id="phide"'+(st.hide?' checked':'')+'> Hide unconfirmed birds</label>'+
+      '<label class="hint pl"><input type="checkbox" id="pshow"'+(st.showDup?' checked':'')+'> Show birds already at another stop</label>'+
       '<label class="hint pl"><input type="checkbox" id="pret"'+(P.ret?' checked':'')+'> Return to start</label>'+
       (empty?'<div class="feat"><b>Plan cleared</b><span class="hint">Tick the stops you want below, or bring back the suggested ones.</span><div class="row"><button class="btn" id="preset" type="button">Reset to suggested stops</button></div></div>':'<div class="feat"><b>'+(chosen.length)+' stop'+(chosen.length===1?'':'s')+' cover '+covered.size+' of '+all.size+' birds</b>'+
       '<span class="hint">About '+Math.round(total)+' miles in straight lines. Google Maps shows the real driving distance and time. '+gotN+' of '+covered.size+' checked off.</span>'+
@@ -625,17 +626,18 @@ function groupAlert(obs,opts){
     if(!empty)route.forEach((s,i)=>{
       const prev=i?miles(route[i-1],s):0;
       const lastB=s.birds.slice().sort((a,b)=>b.iso.localeCompare(a.iso))[0];
+      const vis=s.birds.filter(b=>st.showDup||!(firstAt.get(b.code)<i));
       html+='<div class="loc stop"><label class="stoptitle"><input type="checkbox" data-pick="'+esc(s.id)+'"'+(P.picked.has(s.id)?' checked':'')+'><b>'+(i+1)+'. '+esc(s.name)+'</b></label>'+
         '<div class="meta"><span>'+(i?'about '+Math.round(prev)+' mi from stop '+i:'Start')+'</span><a href="https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lng+'" target="_blank" rel="noopener">Map</a>'+
         (lastB?'<a href="https://ebird.org/checklist/'+esc(lastB.subId)+'" target="_blank" rel="noopener">Open in eBird</a>':'')+'</div>'+
-        (s.birds.length?'<ul class="birds">'+s.birds.slice().sort((a,b)=>b.iso.localeCompare(a.iso)).map(b=>{
+        (vis.length?'<ul class="birds">'+vis.slice().sort((a,b)=>b.iso.localeCompare(a.iso)).map(b=>{
           const earlier=firstAt.get(b.code)<i;
           return '<li class="'+(got.has(b.code)?'got':'')+'"><label><input type="checkbox" data-got="'+esc(b.code)+'"'+(got.has(b.code)?' checked':'')+'> <a href="https://ebird.org/checklist/'+esc(b.subId)+'" target="_blank" rel="noopener">'+esc(b.name)+'</a>'+(b.n?' ('+esc(b.n)+')':'')+(b.unconfirmed?'<span class="tag">UNCONFIRMED</span>':'')+(b.iso<cut?'<span class="hint"> · older report</span>':'')+(earlier?'<span class="hint"> · also at stop '+(firstAt.get(b.code)+1)+'</span>':'')+'</label><span class="when">'+esc(fmt(b.dt))+'</span></li>';
-        }).join('')+'</ul>':'<p class="hint">No recent birds here. This is just your starting point.</p>')+'</div>';
+        }).join('')+'</ul>':(s.birds.length?'<p class="hint">All the birds here are also at an earlier stop. Tick Show birds already at another stop to see them.</p>':'<p class="hint">No recent birds here. This is just your starting point.</p>'))+'</div>';
     });
     const others=stops.filter(s=>empty||!idx.has(s.id)).map(s=>{let add=0;s.codes.forEach(x=>{if(!covered.has(x))add++;});return {s,add};}).sort((a,b)=>b.add-a.add||b.s.codes.size-a.s.codes.size||a.s.name.localeCompare(b.s.name));
     if(others.length)html+='<h3 class="ct">Not in the route</h3><p class="hint">Tick one to add it. The order updates by itself.</p>'+others.map(({s,add})=>
-      '<div class="loc stop"><label class="stoptitle"><input type="checkbox" data-pick="'+esc(s.id)+'"><b>'+esc(s.name)+'</b></label><div class="meta"><span>'+s.codes.size+' species, '+add+' not already in the route</span><a href="https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lng+'" target="_blank" rel="noopener">Map</a></div>'+
+      '<div class="loc stop"><label class="stoptitle"><input type="checkbox" data-pick="'+esc(s.id)+'"><b>'+esc(s.name)+'</b></label><div class="meta"><span>'+s.codes.size+' species, '+add+' not already in the route</span><span>Last reported '+esc(fmt(s.birds.slice().sort((x,y)=>y.iso.localeCompare(x.iso))[0].dt))+'</span><a href="https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lng+'" target="_blank" rel="noopener">Map</a></div>'+
       '<ul class="birds">'+s.birds.slice().sort((x,y)=>(covered.has(x.code)-covered.has(y.code))||y.iso.localeCompare(x.iso)).map(b=>'<li><span><a href="https://ebird.org/checklist/'+esc(b.subId)+'" target="_blank" rel="noopener">'+esc(b.name)+'</a>'+(b.n?' ('+esc(b.n)+')':'')+(b.unconfirmed?'<span class="tag">UNCONFIRMED</span>':'')+(b.iso<cut?'<span class="hint"> · older report</span>':'')+(covered.has(b.code)?'<span class="hint"> · already in route</span>':'<span class="hint"> · new</span>')+'</span><span class="when">'+esc(fmt(b.dt))+'</span></li>').join('')+'</ul></div>').join('');
     const nl=[...cur.c.locs.values()].filter(l=>l.lat==null).length;
     if(nl)html+='<p class="hint">'+nl+' location'+(nl===1?' has':'s have')+' no map position and can\'t be routed.</p>';
@@ -645,6 +647,7 @@ function groupAlert(obs,opts){
     $('pstart').addEventListener('change',e=>{P.start=e.target.value;P.picked=null;render();});
     hookInc();
     $('phide').addEventListener('change',e=>{st.hide=e.target.checked;$('hide').checked=st.hide;P.picked=null;saveSettings();render();});
+    $('pshow').addEventListener('change',e=>{st.showDup=e.target.checked;render();});
     $('pret').addEventListener('change',e=>{P.ret=e.target.checked;render();});
     if($('pclear'))$('pclear').addEventListener('click',()=>{P.picked=new Set();got.clear();saveGot();render();});
     $('preset').addEventListener('click',()=>{P.picked=null;render();});
